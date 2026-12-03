@@ -1,0 +1,225 @@
+"""
+Modelo de la red del Metro de la Ciudad de México, usando NetworkX.
+Cada estación es un nodo.
+Cada par de estaciones consecutivas de una misma línea es una arista.
+Las estaciones de transbordo son, simplemente, nodos que pertenecen a más de una 
+línea (quedan representadas de forma natural, sin necesidad de "duplicar" el nodo).
+Datos de las 12 líneas basados en la información oficial del Metro CDMX, 
+tualizados a noviembre de 2026.
+"""
+
+from __future__ import annotations
+
+import networkx as nx
+import matplotlib.pyplot as plt
+
+# ---------------------------------------------------------------------
+# 1. Datos de las líneas: nombre -> {color, estaciones en orden}
+# ---------------------------------------------------------------------
+LINEAS = {
+    "Línea 1": {
+        "color": "#F74B9A",
+        "estaciones": [
+            "Pantitlán", "Zaragoza", "Gómez Farías", "Boulevard Puerto Aéreo",
+            "Balbuena", "Moctezuma", "San Lázaro", "Candelaria", "Merced",
+            "Pino Suárez", "Isabel la Católica", "Salto del Agua", "Balderas",
+            "Cuauhtémoc", "Insurgentes", "Sevilla", "Chapultepec",
+            "Juanacatlán", "Tacubaya", "Observatorio",
+        ],
+    },
+    "Línea 2": {
+        "color": "#0073CF",
+        "estaciones": [
+            "Cuatro Caminos", "Panteones", "Tacuba", "Cuitláhuac", "Popotla",
+            "Colegio Militar", "Normal", "San Cosme", "Revolución", "Hidalgo",
+            "Bellas Artes", "Allende", "Zócalo/Tenochtitlan", "Pino Suárez",
+            "San Antonio Abad", "Chabacano", "Viaducto", "Xola",
+            "Villa de Cortés", "Nativitas", "Portales", "Ermita",
+            "General Anaya", "Tasqueña",
+        ],
+    },
+    "Línea 3": {
+        "color": "#6B8E23",
+        "estaciones": [
+            "Indios Verdes", "Deportivo 18 de Marzo", "Potrero", "La Raza",
+            "Tlatelolco", "Guerrero", "Hidalgo", "Juárez", "Balderas",
+            "Niños Héroes/Poder Judicial CDMX", "Hospital General",
+            "Centro Médico", "Etiopía/Plaza de la Transparencia", "Eugenia",
+            "División del Norte", "Zapata", "Coyoacán",
+            "Viveros/Derechos Humanos", "Miguel Ángel de Quevedo", "Copilco",
+            "Universidad",
+        ],
+    },
+    "Línea 4": {
+        "color": "#92368C",
+        "estaciones": [
+            "Martín Carrera", "Talismán", "Bondojito", "Consulado",
+            "Canal del Norte", "Morelos", "Candelaria", "Fray Servando",
+            "Jamaica", "Santa Anita",
+        ],
+    },
+    "Línea 5": {
+        "color": "#FFCE00",
+        "estaciones": [
+            "Pantitlán", "Hangares", "Terminal Aérea", "Oceanía", "Aragón",
+            "Eduardo Molina", "Consulado", "Valle Gómez", "Misterios",
+            "La Raza", "Autobuses del Norte", "Instituto del Petróleo",
+            "Politécnico",
+        ],
+    },
+    "Línea 6": {
+        "color": "#B22222",
+        "estaciones": [
+            "El Rosario", "Tezozómoc", "UAM-Azcapotzalco",
+            "Ferrería/Arena Ciudad de México", "Norte 45", "Vallejo",
+            "Instituto del Petróleo", "Lindavista", "Deportivo 18 de Marzo",
+            "La Villa-Basílica", "Martín Carrera",
+        ],
+    },
+    "Línea 7": {
+        "color": "#F7941D",
+        "estaciones": [
+            "El Rosario", "Aquiles Serdán", "Camarones", "Refinería",
+            "Tacuba", "San Joaquín", "Polanco", "Auditorio", "Constituyentes",
+            "Tacubaya", "San Pedro de los Pinos", "San Antonio", "Mixcoac",
+            "Barranca del Muerto",
+        ],
+    },
+    "Línea 8": {
+        "color": "#00843D",
+        "estaciones": [
+            "Garibaldi/Lagunilla", "Bellas Artes", "San Juan de Letrán",
+            "Salto del Agua", "Doctores", "Obrera", "Chabacano", "La Viga",
+            "Santa Anita", "Coyuya", "Iztacalco", "Apatlaco", "Aculco",
+            "Escuadrón 201", "Atlalilco", "Iztapalapa", "Cerro de la Estrella",
+            "UAM-I", "Constitución de 1917",
+        ],
+    },
+    "Línea 9": {
+        "color": "#6F4E37",
+        "estaciones": [
+            "Tacubaya", "Patriotismo", "Chilpancingo", "Centro Médico",
+            "Lázaro Cárdenas", "Chabacano", "Jamaica", "Mixiuhca",
+            "Velódromo", "Ciudad Deportiva", "Puebla", "Pantitlán",
+        ],
+    },
+    "Línea A": {
+        "color": "#918BC3",
+        "estaciones": [
+            "Pantitlán", "Agrícola Oriental", "Canal de San Juan",
+            "Tepalcates", "Guelatao", "Peñón Viejo", "Acatitla",
+            "Santa Marta", "Los Reyes", "La Paz",
+        ],
+    },
+    "Línea B": {
+        "color": "#00A99D",
+        "estaciones": [
+            "Ciudad Azteca", "Plaza Aragón", "Olímpica", "Ecatepec",
+            "Múzquiz", "Río de los Remedios", "Impulsora", "Nezahualcóyotl",
+            "Villa de Aragón", "Bosque de Aragón", "Deportivo Oceanía",
+            "Oceanía", "Romero Rubio", "Ricardo Flores Magón", "San Lázaro",
+            "Morelos", "Tepito", "Lagunilla", "Garibaldi/Lagunilla",
+            "Guerrero", "Buenavista",
+        ],
+    },
+    "Línea 12": {
+        "color": "#C9A227",
+        "estaciones": [
+            "Mixcoac", "Insurgentes Sur", "Hospital 20 de Noviembre", "Zapata",
+            "Parque de los Venados", "Eje Central", "Ermita", "Mexicaltzingo",
+            "Atlalilco", "Culhuacán", "San Andrés Tomatlán", "Lomas Estrella",
+            "Calle 11", "Periférico Oriente", "Tezonco", "Olivos", "Nopalera",
+            "Zapotitlán", "Tlaltenco", "Tláhuac",
+        ],
+    },
+}
+
+
+def construir_grafo_metro() -> nx.Graph:
+    """
+    Construye el grafo no dirigido de la red del Metro CDMX.
+
+    Cada nodo guarda el atributo 'lineas' (conjunto de líneas que pasan
+    por esa estación). Cada arista guarda 'lineas' (la o las líneas que
+    recorren ese tramo) y 'color' (para graficar).
+    """
+    G = nx.Graph()
+
+    for nombre_linea, datos in LINEAS.items():
+        estaciones = datos["estaciones"]
+        color = datos["color"]
+
+        for estacion in estaciones:
+            if G.has_node(estacion):
+                G.nodes[estacion]["lineas"].add(nombre_linea)
+            else:
+                G.add_node(estacion, lineas={nombre_linea})
+
+        for origen, destino in zip(estaciones, estaciones[1:]):
+            if G.has_edge(origen, destino):
+                G.edges[origen, destino]["lineas"].add(nombre_linea)
+            else:
+                G.add_edge(origen, destino, lineas={nombre_linea}, color=color)
+
+    return G
+
+
+def estaciones_de_transbordo(G: nx.Graph) -> dict:
+    """Regresa {estacion: {lineas}} para las estaciones con más de una línea."""
+    return {n: d["lineas"] for n, d in G.nodes(data=True) if len(d["lineas"]) > 1}
+
+
+def ruta_mas_corta(G: nx.Graph, origen: str, destino: str) -> list[str]:
+    """Imprime y regresa la ruta con menor número de estaciones (BFS)."""
+    camino = nx.shortest_path(G, origen, destino)
+    print(f"\nRuta de '{origen}' a '{destino}' ({len(camino) - 1} tramos):")
+    for i, estacion in enumerate(camino, start=1):
+        lineas = ", ".join(sorted(G.nodes[estacion]["lineas"]))
+        marca = " <-- transbordo" if len(G.nodes[estacion]["lineas"]) > 1 else ""
+        print(f"  {i}. {estacion}  ({lineas}){marca}")
+    return camino
+
+
+def dibujar_grafo(G: nx.Graph, archivo: str = "metro_cdmx_grafo.png") -> None:
+    """Dibuja el grafo completo, coloreando cada arista según su línea."""
+    plt.figure(figsize=(24, 18))
+    pos = nx.kamada_kawai_layout(G)
+
+    for u, v, datos in G.edges(data=True):
+        nx.draw_networkx_edges(
+            G, pos, edgelist=[(u, v)], edge_color=datos["color"], width=2.2
+        )
+
+    transbordos = estaciones_de_transbordo(G)
+    tamanos = [260 if n in transbordos else 50 for n in G.nodes()]
+    colores_nodo = ["white" if n in transbordos else "black" for n in G.nodes()]
+
+    nx.draw_networkx_nodes(
+        G, pos, node_size=tamanos, node_color=colores_nodo,
+        edgecolors="black", linewidths=0.8,
+    )
+    nx.draw_networkx_labels(
+        G, pos, labels={n: n for n in transbordos}, font_size=6
+    )
+
+    plt.title("Red del Metro de la Ciudad de México (grafo NetworkX)", fontsize=18)
+    plt.axis("off")
+    plt.tight_layout()
+    plt.savefig(archivo, dpi=200)
+    print(f"\nImagen guardada en: {archivo}")
+
+
+if __name__ == "__main__":
+    G = construir_grafo_metro()
+
+    print(f"Estaciones totales (nodos): {G.number_of_nodes()}")
+    print(f"Conexiones entre estaciones (aristas): {G.number_of_edges()}")
+
+    transbordos = estaciones_de_transbordo(G)
+    print(f"\nEstaciones de transbordo ({len(transbordos)}):")
+    for estacion, lineas in sorted(transbordos.items()):
+        print(f"  - {estacion}: {', '.join(sorted(lineas))}")
+
+    ruta_mas_corta(G, "Universidad", "Ciudad Azteca")
+
+    dibujar_grafo(G)
